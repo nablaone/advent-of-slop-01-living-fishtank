@@ -71,14 +71,14 @@ function draw(): void {
 
   // Water.
   const water = ctx.createLinearGradient(0, 0, 0, h);
-  water.addColorStop(0, `hsl(190, 70%, ${18 + light * 32}%)`);
-  water.addColorStop(0.6, `hsl(205, 75%, ${13 + light * 17}%)`);
-  water.addColorStop(1, `hsl(220, 70%, ${9 + light * 8}%)`);
+  water.addColorStop(0, `hsl(195, 65%, ${7 + light * 17}%)`);
+  water.addColorStop(0.6, `hsl(210, 70%, ${5 + light * 9}%)`);
+  water.addColorStop(1, `hsl(225, 60%, ${2 + light * 4}%)`);
   ctx.fillStyle = water;
   ctx.fillRect(-20, -20, w + 40, h + 40);
 
   // Air above the surface.
-  ctx.fillStyle = `hsl(200, 30%, ${8 + light * 80}%)`;
+  ctx.fillStyle = `hsl(200, 25%, ${4 + light * 26}%)`;
   ctx.globalAlpha = 0.5;
   ctx.fillRect(-20, -20, w + 40, tank.surfaceY + 20);
   ctx.globalAlpha = 1;
@@ -102,9 +102,15 @@ function draw(): void {
 
   // Night tint and glass edge.
   if (light < 1) {
-    ctx.fillStyle = `rgba(5, 10, 40, ${(1 - light) * 0.22})`;
+    ctx.fillStyle = `rgba(2, 5, 20, ${(1 - light) * 0.3})`;
     ctx.fillRect(-20, -20, w + 40, h + 40);
   }
+  // Dark edges, like looking into a deep tank.
+  const vignette = ctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.25, w / 2, h * 0.45, Math.max(w, h) * 0.75);
+  vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.7)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(-20, -20, w + 40, h + 40);
   // Close to the camera: in front of everything.
   drawMorayLayer(0.75, 2, light);
   const glass = ctx.createLinearGradient(0, 0, w, 0);
@@ -133,7 +139,7 @@ function drawRays(light: number): void {
     const x = ((i + 0.5) / 7) * tank.w + Math.sin(tank.t * 0.2 + i * 2.1) * 60;
     const spread = 40 + Math.sin(tank.t * 0.3 + i) * 20;
     const g = ctx.createLinearGradient(0, tank.surfaceY, 0, tank.h * 0.9);
-    g.addColorStop(0, `rgba(200, 240, 255, ${0.07 * light})`);
+    g.addColorStop(0, `rgba(200, 240, 255, ${0.045 * light})`);
     g.addColorStop(1, 'rgba(200, 240, 255, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -148,7 +154,7 @@ function drawRays(light: number): void {
 }
 
 function drawSand(light: number): void {
-  ctx.fillStyle = `hsl(38, 35%, ${24 + light * 36}%)`;
+  ctx.fillStyle = `hsl(35, 25%, ${10 + light * 18}%)`;
   ctx.beginPath();
   ctx.moveTo(-20, tank.h + 20);
   for (let x = -20; x <= tank.w + 20; x += 8) ctx.lineTo(x, tank.sandY(x));
@@ -156,7 +162,7 @@ function drawSand(light: number): void {
   ctx.closePath();
   ctx.fill();
   for (const p of pebbles) {
-    ctx.fillStyle = `hsl(30, 20%, ${(p.l * (0.35 + light * 0.65)).toFixed(0)}%)`;
+    ctx.fillStyle = `hsl(30, 15%, ${(p.l * (0.2 + light * 0.3)).toFixed(0)}%)`;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
@@ -187,7 +193,7 @@ function drawPlant(p: Plant, light: number): void {
     const a = pts[i - 1]!;
     const b = pts[i]!;
     const k = i / pts.length;
-    ctx.strokeStyle = `hsl(${p.hue}, 55%, ${(14 + k * 22) * (0.6 + light * 0.4)}%)`;
+    ctx.strokeStyle = `hsl(${p.hue}, 55%, ${(8 + k * 14) * (0.5 + light * 0.5)}%)`;
     ctx.lineWidth = p.width * (1 - k * 0.6);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -209,7 +215,7 @@ function drawPlant(p: Plant, light: number): void {
 }
 
 function drawRock(x: number, y: number, rx: number, ry: number, shade: number, light: number): void {
-  const k = 0.55 + light * 0.45;
+  const k = 0.3 + light * 0.3;
   const g = ctx.createRadialGradient(x - rx * 0.3, y - ry * 0.6, 2, x, y, rx);
   g.addColorStop(0, `hsl(30, 8%, ${shade * 1.5 * k}%)`);
   g.addColorStop(1, `hsl(30, 10%, ${shade * 0.6 * k}%)`);

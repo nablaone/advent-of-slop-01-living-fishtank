@@ -200,10 +200,15 @@ function drawSideHead(ctx: Ctx, m: Moray, sc: number, k: number, body: string, d
   ctx.stroke();
   const ex = H * 0.56;
   const ey = -w * 0.52;
-  ctx.fillStyle = `hsl(50, 95%, ${55 * Math.max(0.8, k)}%)`;
+  // Eyes that glow in the dark.
+  ctx.save();
+  ctx.shadowColor = 'rgba(255, 220, 60, 0.9)';
+  ctx.shadowBlur = Math.max(6, w * 0.9);
+  ctx.fillStyle = 'hsl(50, 100%, 58%)';
   ctx.beginPath();
   ctx.arc(ex, ey, w * 0.22, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
   ctx.fillStyle = '#000';
   ctx.beginPath();
   ctx.ellipse(ex + w * 0.03, ey, w * 0.06, w * 0.19, 0, 0, Math.PI * 2);
@@ -299,10 +304,13 @@ function drawFace(ctx: Ctx, m: Moray, sc: number, k: number, t: number): void {
       ctx.arc(ex, ey + er * 0.3, er * 0.8, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
     } else {
-      ctx.fillStyle = grin ? '#fff7d6' : 'hsl(50, 95%, 55%)';
+      ctx.fillStyle = grin ? '#fff7d6' : 'hsl(50, 100%, 58%)';
+      ctx.shadowColor = grin ? 'transparent' : 'rgba(255, 220, 60, 0.9)';
+      ctx.shadowBlur = grin ? 0 : er * 1.5;
       ctx.beginPath();
       ctx.arc(ex, ey, er, 0, Math.PI * 2);
       ctx.fill();
+      ctx.shadowBlur = 0;
       ctx.fillStyle = '#000';
       ctx.beginPath();
       if (grin) ctx.arc(ex + side * er * 0.1, ey + er * 0.1, er * 0.55, 0, Math.PI * 2);
