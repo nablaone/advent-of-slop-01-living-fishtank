@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <title>Living fishtank</title>
+    <meta name="description" content="A tank that lives on its own. Fish school, graze, breed, grow old and die, and the plants feed on what is left. Drop food, tap the glass, follow a fish." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Living fishtank" />
+    <meta property="og:description" content="A tank that lives on its own. Fish school, graze, breed, grow old and die, and the plants feed on what is left. Drop food, tap the glass, follow a fish." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -17,6 +17,25 @@
   <body>
     <!-- day: the day of December this was made for, 1 to 24. -->
     <advent-badge day="1"></advent-badge>
-    <main id="app"></main>
+    <main id="app">
+      <canvas id="tank" aria-label="An aquarium with fish, plants and bubbles"></canvas>
+      <section id="hud">
+        <h1>Living fishtank</h1>
+        <div id="stats"></div>
+        <div id="controls">
+          <button id="tap" type="button">Tap the glass</button>
+          <button id="add" type="button">Add a fish</button>
+          <button id="speed" type="button" title="Simulation speed">1×</button>
+          <button id="pause" type="button">Pause</button>
+        </div>
+        <div class="hint">Click the water to drop food. Click a fish to follow it.</div>
+      </section>
+      <ul id="log"></ul>
+      <div id="tip" hidden></div>
+      <div id="empty" hidden>
+        <div>The tank is quiet.</div>
+        <div><button id="restock" type="button">Restock the tank</button></div>
+      </div>
+    </main>
   </body>
 </html>

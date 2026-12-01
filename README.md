@@ -1,29 +1,22 @@
-# My Advent of AI Slop entry
+# Living fishtank
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+Day 1 of [Advent of AI Slop](https://advent-of-slop.quesma.com), December 2026.
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+Live: https://nablaone.github.io/advent-of-slop-01-living-fishtank/
 
-## Publishing
+![The tank](public/preview.png)
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+A small aquarium that runs on its own. Fish school with others of a similar colour, graze on the plants, breed
+when well fed, pass their colour, size and speed on to their young with small mutations, grow old and die. The dead
+sink and feed the plants, the plants feed the fish. Days turn into nights, and at night the fish slow down and
+settle low.
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+- Click the water to drop food.
+- Click a fish to follow it: name, generation, age and hunger.
+- Tap the glass to scare them, add a new fish, or run time at 3× or 10×.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
-
-## More
-
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
-
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+The ecosystem is in `src/sim.ts` (no DOM, runs headless), the drawing and controls in `src/main.ts`. Plain
+TypeScript and Canvas 2D, no other packages.
 
 ```sh
 pnpm install
