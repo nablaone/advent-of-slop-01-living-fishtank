@@ -2,6 +2,7 @@
 import './style.css';
 import { Tank, bodyLength, DAY_LENGTH, type Fish, type Plant } from './sim.ts';
 import { drawMoray } from './moray-draw.ts';
+import * as sound from './sound.ts';
 
 /** Morays between depths lo and hi, far ones first. */
 function drawMorayLayer(lo: number, hi: number, light: number): void {
@@ -24,6 +25,58 @@ const speeds = [1, 3, 10];
 let speedIndex = 0;
 let paused = false;
 let shake = 0;
+let flash = 0; // seconds of red flash left
+let dread = 0; // 0..1, the room goes dark while a moray stares
+let cracks: { lines: { x: number; y: number }[][]; age: number }[] = [];
+
+/** Cracked glass where the moray hit: jagged spokes and two rings. */
+function makeCrack(cx: number, cy: number, r: number): void {
+  const spokes: { x: number; y: number }[][] = [];
+  const n = 9 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < n; i++) {
+    let a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const len = r * (1.2 + Math.random() * 1.6);
+    const pts = [{ x: cx, y: cy }];
+    for (let k = 1; k <= 7; k++) {
+      a += (Math.random() - 0.5) * 0.35;
+      pts.push({ x: cx + Math.cos(a) * (len * k) / 7, y: cy + Math.sin(a) * (len * k) / 7 });
+    }
+    spokes.push(pts);
+  }
+  const lines = [...spokes];
+  for (const ring of [2, 4]) {
+    for (let i = 0; i < n; i++) {
+      if (Math.random() < 0.25) continue;
+      const a = spokes[i]![ring]!;
+      const b = spokes[(i + 1) % n]![ring + (Math.random() < 0.5 ? 0 : 1)]!;
+      const mid = { x: (a.x + b.x) / 2 + (Math.random() - 0.5) * r * 0.15, y: (a.y + b.y) / 2 + (Math.random() - 0.5) * r * 0.15 };
+      lines.push([a, mid, b]);
+    }
+  }
+  cracks.push({ lines, age: 0 });
+}
+
+function drawEffects(): void {
+  for (const c of cracks) {
+    const a = c.age < 6 ? 1 : Math.max(0, 1 - (c.age - 6) / 2);
+    for (const [color, width, dx] of [
+      [`rgba(0, 0, 0, ${0.5 * a})`, 3, 1],
+      [`rgba(235, 245, 255, ${0.85 * a})`, 1.4, 0],
+    ] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      for (const line of c.lines) {
+        ctx.beginPath();
+        line.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x + dx, p.y + dx) : ctx.lineTo(p.x + dx, p.y + dx)));
+        ctx.stroke();
+      }
+    }
+  }
+  if (flash > 0) {
+    ctx.fillStyle = flash > 0.42 ? `rgba(255, 240, 240, ${(flash - 0.42) * 8})` : `rgba(150, 0, 0, ${flash * 1.2})`;
+    ctx.fillRect(-40, -40, tank.w + 80, tank.h + 80);
+  }
+}
 let ripples: { x: number; y: number; age: number }[] = [];
 let hover: { x: number; y: number } | undefined;
 let followed: Fish | undefined;
@@ -67,7 +120,7 @@ function draw(): void {
   const { w, h } = tank;
   const light = tank.daylight;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 10, (Math.random() - 0.5) * shake * 6);
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 40, (Math.random() - 0.5) * shake * 30);
 
   // Water.
   const water = ctx.createLinearGradient(0, 0, 0, h);
@@ -96,6 +149,12 @@ function draw(): void {
   for (const f of tank.fish) if (f.dead) drawFish(f, light);
   for (const f of tank.fish) if (!f.dead) drawFish(f, light);
   drawMorayLayer(0.35, 0.75, light);
+  for (const b of tank.blood) {
+    ctx.fillStyle = `rgba(110, 0, 8, ${0.45 * (1 - b.age / 6)})`;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
   drawBubbles();
   drawSurface(light);
   drawRipples();
@@ -111,6 +170,11 @@ function draw(): void {
   vignette.addColorStop(1, 'rgba(0, 0, 0, 0.7)');
   ctx.fillStyle = vignette;
   ctx.fillRect(-20, -20, w + 40, h + 40);
+  // While one stares, everything else sinks into the dark.
+  if (dread > 0.01) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${dread * 0.7})`;
+    ctx.fillRect(-40, -40, w + 80, h + 80);
+  }
   // Close to the camera: in front of everything.
   drawMorayLayer(0.75, 2, light);
   const glass = ctx.createLinearGradient(0, 0, w, 0);
@@ -453,6 +517,13 @@ must(document.querySelector<HTMLButtonElement>('#tap')).addEventListener('click'
 must(document.querySelector<HTMLButtonElement>('#closeup')).addEventListener('click', () => {
   tank.closeUp();
 });
+const soundBtn = must(document.querySelector<HTMLButtonElement>('#sound'));
+soundBtn.addEventListener('click', () => {
+  soundBtn.textContent = sound.toggle() ? 'Sound on' : 'Sound off';
+});
+// Browsers allow sound only after a click or tap.
+window.addEventListener('pointerdown', () => sound.unlock());
+window.addEventListener('keydown', () => sound.unlock());
 must(document.querySelector<HTMLButtonElement>('#add')).addEventListener('click', () => {
   tank.addFish();
 });
@@ -482,8 +553,25 @@ function frame(now: number): void {
     for (let i = 0; i < steps; i++) tank.step(total / steps);
   }
   shake = Math.max(0, shake - real);
+  flash = Math.max(0, flash - real);
+  for (const c of cracks) c.age += real;
+  cracks = cracks.filter((c) => c.age < 8);
+  for (const sc of tank.scares) {
+    if (sc.kind === 'stare') sound.startDrone();
+    else {
+      sound.slam();
+      shake = 0.9;
+      flash = 0.55;
+      makeCrack(sc.x, sc.y + sc.r * 0.2, Math.min(tank.w, tank.h) * 0.35);
+    }
+  }
+  tank.scares.length = 0;
+  const staring = tank.morays.some((m) => m.phase === 'stare' || m.phase === 'approach' || m.phase === 'lunge');
+  dread += ((staring ? 1 : 0) - dread) * Math.min(1, real * (staring ? 0.8 : 3));
   ripples = ripples.filter((r) => (r.age += real) < 0.8);
   draw();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawEffects();
   hudTimer -= real;
   if (hudTimer <= 0) {
     updateHud();

@@ -1,7 +1,7 @@
 // The tank's ecosystem. No DOM here: main.ts draws it, and this file runs headless too.
 // Fish school by colour, eat flakes and plants, breed, age, die and sink.
 // The dead feed the plants, the plants feed the fish. Moray eels (moray.ts) eat the fish.
-import { makeMorays, startCloseUp, stepMorays, threat, type Moray, type MorayWorld } from './moray.ts';
+import { makeMorays, morayScale, startCloseUp, stepMorays, threat, type Moray, type MorayWorld } from './moray.ts';
 
 export interface Genes {
   hue: number; // 0..360, also decides who schools with whom
@@ -83,6 +83,9 @@ export class Tank implements MorayWorld {
   events: TankEvent[] = [];
   bubblerX = 0;
   morays: Moray[] = [];
+  /** Scare events for main.ts to turn into shake, cracks and sound. Drained by the reader. */
+  scares: { kind: 'stare' | 'lunge'; x: number; y: number; r: number }[] = [];
+  blood: { x: number; y: number; vx: number; vy: number; r: number; age: number }[] = [];
   eaten = 0;
   nextCloseUp = 25;
   private rescueT = 40;
@@ -107,6 +110,15 @@ export class Tank implements MorayWorld {
     this.kill(f, `was eaten by ${m.name}`);
     f.deadFor = 30; // nothing left to sink
     this.eaten++;
+    for (let i = 0; i < 16; i++) {
+      const a = this.rand() * Math.PI * 2;
+      const v = 10 + this.rand() * 40;
+      this.blood.push({ x: f.x, y: f.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 3 + this.rand() * 6, age: 0 });
+    }
+  }
+
+  onScare(kind: 'stare' | 'lunge', m: Moray): void {
+    this.scares.push({ kind, x: m.x, y: m.y, r: 26 * morayScale(m.z) });
   }
 
   get surfaceY(): number {
@@ -241,6 +253,15 @@ export class Tank implements MorayWorld {
     this.stepPlants(dt);
     this.stepBubbles(dt);
     stepMorays(this, this.morays, dt);
+    for (const b of this.blood) {
+      b.age += dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.vx *= 1 - dt * 1.5;
+      b.vy = b.vy * (1 - dt * 1.5) + dt * 3;
+      b.r += dt * 9;
+    }
+    this.blood = this.blood.filter((b) => b.age < 6);
     // A nearly empty tank gets a new pair from the shop now and then.
     if (this.living.length < 4) {
       this.rescueT -= dt;

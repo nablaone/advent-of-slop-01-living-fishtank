@@ -1,5 +1,5 @@
 // Drawing the morays: a spotted serpent body, a side-view head full of needle teeth,
-// and, at the camera, a face-on head that snarls and then grins like a movie star.
+// and, at the camera, a face-on head that stares and then lunges with its second jaw.
 import { MORAY_SEGMENTS, morayScale, type Moray } from './moray.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -44,10 +44,11 @@ function widthAt(i: number, sc: number): number {
 export function drawMoray(ctx: Ctx, m: Moray, light: number, t: number): void {
   const sc = morayScale(m.z);
   const haze = Math.min(1, 0.3 + m.z * 1.4); // far ones fade into the water
-  const k = (0.6 + light * 0.4) * (0.6 + 0.4 * haze);
-  const body = `hsl(${m.hue}, 38%, ${24 * k}%)`;
-  const dark = `hsl(${m.hue}, 40%, ${11 * k}%)`;
-  const spot = `hsl(52, 75%, ${60 * k}%)`;
+  // The one at the camera comes out of the dark: keep it dark.
+  const k = (0.6 + light * 0.4) * (0.6 + 0.4 * haze) * (m.state === 'visit' ? 0.55 : 1);
+  const body = `hsl(${m.hue}, 30%, ${15 * k}%)`;
+  const dark = `hsl(${m.hue}, 35%, ${6 * k}%)`;
+  const spot = `hsl(60, 45%, ${38 * k}%)`;
   const pts = m.seg;
 
   ctx.save();
@@ -112,7 +113,7 @@ export function drawMoray(ctx: Ctx, m: Moray, light: number, t: number): void {
   ctx.lineWidth = Math.max(1, sc);
   ctx.stroke();
 
-  if (m.phase === 'snarl' || m.phase === 'grin') drawFace(ctx, m, sc, k, t);
+  if (m.phase === 'stare' || m.phase === 'lunge') drawFace(ctx, m, sc, k, t);
   else drawSideHead(ctx, m, sc, k, body, dark, spot);
   ctx.restore();
 }
@@ -157,7 +158,7 @@ function drawSideHead(ctx: Ctx, m: Moray, sc: number, k: number, body: string, d
   ctx.strokeStyle = dark;
   ctx.lineWidth = Math.max(1, sc * 0.8);
   ctx.stroke();
-  teeth(ctx, { x: H * 0.15, y: 0 }, { x: H * 0.86, y: -w * 0.05 }, 6, -w * 0.38, sc);
+  teeth(ctx, { x: H * 0.15, y: 0 }, { x: H * 0.86, y: -w * 0.05 }, 6, -w * 0.55, sc);
   ctx.restore();
 
   // Upper head.
@@ -179,7 +180,7 @@ function drawSideHead(ctx: Ctx, m: Moray, sc: number, k: number, body: string, d
   ctx.lineTo(tip.x, tip.y);
   ctx.lineTo(hinge.x, hinge.y);
   ctx.stroke();
-  teeth(ctx, { x: H * 0.12, y: hinge.y * 0.9 }, { x: H * 0.93, y: tip.y }, 7, w * 0.42, sc);
+  teeth(ctx, { x: H * 0.12, y: hinge.y * 0.9 }, { x: H * 0.93, y: tip.y }, 7, w * 0.62, sc);
 
   // Spots on the head, a tube nostril, a mean eye and brow.
   ctx.fillStyle = spot;
@@ -246,265 +247,178 @@ function rotate(p: { x: number; y: number }, a: number): { x: number; y: number 
   return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
 }
 
-/** Face-on head at the camera: first a snarl, then the grin. */
+/** Fixed, uneven tooth lengths so each mouth looks the same frame to frame. */
+function toothLengths(n: number, seed: number): number[] {
+  const out: number[] = [];
+  let x = seed;
+  for (let i = 0; i < n; i++) {
+    x = (x * 9301 + 49297) % 233280;
+    out.push(0.55 + (x / 233280) * 0.6);
+  }
+  return out;
+}
+
+/** Face-on head at the camera: it stares, then lunges with the second jaw. */
 function drawFace(ctx: Ctx, m: Moray, sc: number, k: number, t: number): void {
   const R = 26 * sc;
   const p0 = m.seg[0]!;
-  const grin = m.phase === 'grin';
+  const lunge = m.phase === 'lunge';
   const p = m.phaseT;
   ctx.save();
   ctx.globalAlpha = 1;
   let x = p0.x;
-  let y = p0.y + Math.sin(t * 3) * R * 0.03;
-  if (!grin) {
-    x += (Math.random() - 0.5) * R * 0.06;
-    y += (Math.random() - 0.5) * R * 0.06;
+  let y = p0.y + Math.sin(t * 1.3) * R * 0.015;
+  if (lunge && p < 0.5) {
+    x += (Math.random() - 0.5) * R * 0.08;
+    y += (Math.random() - 0.5) * R * 0.08;
   }
   ctx.translate(x, y);
-  if (grin) ctx.rotate(Math.sin(p * 2.2) * 0.06);
 
-  // Head.
-  const g = ctx.createRadialGradient(-R * 0.3, -R * 0.4, R * 0.1, 0, 0, R * 1.1);
-  g.addColorStop(0, `hsl(${m.hue}, 38%, ${36 * k}%)`);
-  g.addColorStop(1, `hsl(${m.hue}, 40%, ${16 * k}%)`);
+  // Head: almost black, lit from below by nothing.
+  const g = ctx.createRadialGradient(0, R * 0.2, R * 0.2, 0, 0, R * 1.15);
+  g.addColorStop(0, `hsl(${m.hue}, 25%, ${14 * k}%)`);
+  g.addColorStop(1, `hsl(${m.hue}, 30%, ${4 * k}%)`);
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.ellipse(0, 0, R, R * 0.88, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, R * 1.05, R * 0.95, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = `hsl(52, 75%, ${58 * k}%)`;
+  ctx.fillStyle = `hsla(60, 40%, ${30 * k}%, 0.55)`;
   for (const [sx, sy, sr] of [
-    [-0.7, -0.05, 0.08],
-    [0.75, 0.1, 0.07],
-    [-0.15, -0.72, 0.07],
-    [0.3, -0.75, 0.06],
-    [-0.8, 0.35, 0.06],
-    [0.82, -0.3, 0.06],
+    [-0.75, -0.1, 0.06],
+    [0.8, 0.05, 0.05],
+    [-0.25, -0.75, 0.05],
+    [0.35, -0.78, 0.04],
+    [-0.85, 0.4, 0.05],
+    [0.88, -0.35, 0.05],
+    [0.6, -0.65, 0.04],
+    [-0.55, -0.6, 0.04],
   ] as const) {
     ctx.beginPath();
     ctx.arc(R * sx, R * sy, R * sr, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (grin) {
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(-R * 0.4, -R * 0.5, R * 0.3, R * 0.14, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
 
-  // Eyes and brows.
-  const wink = grin && p > 0.9 && p < 1.5;
+  // Small glowing eyes and a heavy brow.
   for (const side of [-1, 1]) {
-    const ex = side * R * 0.48;
-    const ey = -R * 0.33;
-    const er = R * 0.17;
-    if (side === 1 && wink) {
-      ctx.strokeStyle = '#111';
-      ctx.lineWidth = R * 0.05;
-      ctx.beginPath();
-      ctx.arc(ex, ey + er * 0.3, er * 0.8, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = grin ? '#fff7d6' : 'hsl(50, 100%, 58%)';
-      ctx.shadowColor = grin ? 'transparent' : 'rgba(255, 220, 60, 0.9)';
-      ctx.shadowBlur = grin ? 0 : er * 1.5;
-      ctx.beginPath();
-      ctx.arc(ex, ey, er, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      if (grin) ctx.arc(ex + side * er * 0.1, ey + er * 0.1, er * 0.55, 0, Math.PI * 2);
-      else ctx.ellipse(ex, ey, er * 0.25, er * 0.85, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (grin) {
-        ctx.fillStyle = '#fff';
-        ctx.beginPath();
-        ctx.arc(ex - er * 0.2, ey - er * 0.2, er * 0.18, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.strokeStyle = '#0a0a0a';
-    ctx.lineWidth = R * 0.08;
+    const ex = side * R * 0.52;
+    const ey = -R * 0.45;
+    const er = R * (lunge ? 0.12 : 0.1);
+    ctx.save();
+    ctx.shadowColor = 'rgba(210, 255, 80, 0.95)';
+    ctx.shadowBlur = er * 3;
+    ctx.fillStyle = 'hsl(70, 100%, 62%)';
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, er, er * 0.8, side * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, er * 0.18, er * 0.75, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = R * 0.09;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    if (grin) {
-      // Raised, charming.
-      const lift = R * (0.08 + 0.05 * Math.sin(p * 5));
-      ctx.moveTo(ex - side * er * 1.1, ey - er * 1.3 - lift * (side === 1 ? 1.4 : 0.6));
-      ctx.quadraticCurveTo(ex, ey - er * 2.1 - lift, ex + side * er * 1.2, ey - er * 1.4);
-    } else {
-      // Angry V.
-      ctx.moveTo(side * R * 0.18, ey - er * 0.9);
-      ctx.lineTo(side * R * 0.78, ey - er * 1.9);
-    }
+    ctx.moveTo(side * R * 0.2, ey - er * 0.6);
+    ctx.lineTo(side * R * 0.82, ey - er * 2.2);
     ctx.stroke();
   }
 
-  if (grin) drawGrin(ctx, R, p);
-  else drawSnarl(ctx, R, m.gape);
-  ctx.restore();
-
-  if (grin && p > 0.5 && m.line) speech(ctx, x, y, R, m.line, Math.min(1, (p - 0.5) * 4));
-}
-
-function drawSnarl(ctx: Ctx, R: number, gape: number): void {
-  const cy = R * 0.3;
-  const rx = R * 0.55;
-  const ry = R * 0.34 * Math.max(0.3, gape);
-  ctx.fillStyle = '#3d0911';
+  // The mouth.
+  const gape = Math.max(0.25, m.gape);
+  const cy = R * 0.25;
+  const rx = R * (0.62 + gape * 0.18);
+  const ry = R * 0.52 * gape;
+  const throat = ctx.createRadialGradient(0, cy, 0, 0, cy, rx);
+  throat.addColorStop(0, '#000');
+  throat.addColorStop(0.55, '#1a0205');
+  throat.addColorStop(1, '#5a0d16');
+  ctx.fillStyle = throat;
   ctx.beginPath();
   ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#f4f0e2';
-  for (let i = 0; i < 9; i++) {
-    const u = (i + 0.5) / 9;
-    const x = -rx * 0.9 + u * rx * 1.8;
-    const top = cy - ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2));
-    const bot = cy + ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2));
-    const l = ry * (0.5 + 0.4 * Math.sin(u * Math.PI));
-    const half = R * 0.035;
+
+  // The second jaw, deep in the throat. On the lunge it shoots out at you.
+  const ext = lunge ? Math.min(1, p / 0.22) : 0.12 + 0.04 * Math.sin(t * 3);
+  if (ext > 0) {
+    const jr = R * (0.12 + ext * 0.5);
+    const jy = cy + ry * 0.05 * (1 - ext);
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(x - half, top - 1);
-    ctx.lineTo(x + half, top - 1);
-    ctx.lineTo(x, top + l);
-    ctx.closePath();
+    if (!lunge) ctx.ellipse(0, cy, rx * 0.95, ry * 0.95, 0, 0, Math.PI * 2);
+    else ctx.rect(-R * 3, -R * 3, R * 6, R * 6);
+    ctx.clip();
+    ctx.fillStyle = '#6e1420';
+    ctx.beginPath();
+    ctx.ellipse(0, jy, jr, jr * 0.75, 0, 0, Math.PI * 2);
     ctx.fill();
-    if (i % 2 === 0) {
+    ctx.fillStyle = '#050000';
+    ctx.beginPath();
+    ctx.ellipse(0, jy, jr * 0.72, jr * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const lens = toothLengths(12, m.id * 7 + 3);
+    ctx.fillStyle = '#d8cfae';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const ox = Math.cos(a) * jr * 0.85;
+      const oy = jy + Math.sin(a) * jr * 0.62;
+      const ix = Math.cos(a) * jr * (0.85 - 0.45 * lens[i]!);
+      const iy = jy + Math.sin(a) * jr * (0.62 - 0.32 * lens[i]!);
+      const px = -Math.sin(a) * jr * 0.06;
+      const py = Math.cos(a) * jr * 0.06;
       ctx.beginPath();
-      ctx.moveTo(x - half, bot + 1);
-      ctx.lineTo(x + half, bot + 1);
-      ctx.lineTo(x, bot - l * 0.8);
+      ctx.moveTo(ox - px, oy - py);
+      ctx.lineTo(ox + px, oy + py);
+      ctx.lineTo(ix, iy);
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
   }
-}
 
-function drawGrin(ctx: Ctx, R: number, p: number): void {
-  // The smile springs open.
-  const s = p < 0.3 ? 0.3 + (p / 0.3) * 0.85 : 1 + Math.sin((p - 0.3) * 18) * Math.exp(-(p - 0.3) * 6) * 0.15;
-  const hw = R * 0.66 * Math.min(1.15, s);
-  const top = R * 0.12;
-  const upCtl = R * 0.3;
-  const lowCtl = R * 0.98;
-  const upper = (x: number): number => quadY(-hw, top, 0, upCtl, hw, top, x);
-  const lower = (x: number): number => quadY(-hw, top, 0, lowCtl, hw, top, x);
-
-  ctx.beginPath();
-  ctx.moveTo(-hw, top);
-  ctx.quadraticCurveTo(0, upCtl, hw, top);
-  ctx.quadraticCurveTo(0, lowCtl, -hw, top);
-  ctx.closePath();
-  ctx.fillStyle = '#2a0508';
-  ctx.fill();
-
-  ctx.save();
-  ctx.clip();
-  // Tongue.
-  ctx.fillStyle = '#c4475a';
-  ctx.beginPath();
-  ctx.ellipse(0, R * 0.58, hw * 0.45, R * 0.13, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Perfect veneers.
-  const n = 8;
-  const tw = (hw * 1.8) / n;
-  for (let i = 0; i < n; i++) {
-    const cx = -hw * 0.9 + tw * (i + 0.5);
-    const y0 = upper(cx) - 2;
-    const h = R * (0.2 - Math.abs(i - (n - 1) / 2) * 0.012);
-    ctx.fillStyle = '#fffdf4';
+  // Needle teeth, long and uneven, slightly yellowed.
+  const top = toothLengths(11, m.id * 13 + 1);
+  const bot = toothLengths(9, m.id * 17 + 5);
+  ctx.fillStyle = '#e6dcb8';
+  for (let i = 0; i < 11; i++) {
+    const u = (i + 0.5) / 11;
+    const tx = -rx * 0.92 + u * rx * 1.84;
+    const edge = cy - ry * Math.sqrt(Math.max(0, 1 - (tx / rx) ** 2));
+    const l = ry * 0.75 * top[i]! * (0.5 + 0.5 * Math.sin(u * Math.PI));
+    const half = R * 0.03;
+    const lean = (tx / rx) * -half * 1.5;
     ctx.beginPath();
-    ctx.roundRect(cx - tw / 2 + 0.75, y0, tw - 1.5, h, [0, 0, R * 0.04, R * 0.04]);
+    ctx.moveTo(tx - half, edge - 2);
+    ctx.lineTo(tx + half, edge - 2);
+    ctx.lineTo(tx + lean, edge + l);
+    ctx.closePath();
     ctx.fill();
   }
-  for (let i = 1; i < n - 1; i++) {
-    const cx = -hw * 0.9 + tw * (i + 0.5);
-    const h = R * 0.11;
-    const y1 = lower(cx) - h + 2;
-    ctx.fillStyle = '#f3efe2';
+  for (let i = 0; i < 9; i++) {
+    const u = (i + 0.5) / 9;
+    const tx = -rx * 0.85 + u * rx * 1.7;
+    const edge = cy + ry * Math.sqrt(Math.max(0, 1 - (tx / rx) ** 2));
+    const l = ry * 0.6 * bot[i]! * (0.5 + 0.5 * Math.sin(u * Math.PI));
+    const half = R * 0.028;
     ctx.beginPath();
-    ctx.roundRect(cx - tw / 2 + 0.75, y1, tw - 1.5, h, [R * 0.03, R * 0.03, 0, 0]);
+    ctx.moveTo(tx - half, edge + 2);
+    ctx.lineTo(tx + half, edge + 2);
+    ctx.lineTo(tx, edge - l);
+    ctx.closePath();
     ctx.fill();
   }
-  ctx.restore();
 
-  // Lips and dimples.
-  ctx.strokeStyle = '#0d0d0d';
-  ctx.lineWidth = R * 0.04;
-  ctx.beginPath();
-  ctx.moveTo(-hw, top);
-  ctx.quadraticCurveTo(0, upCtl, hw, top);
-  ctx.quadraticCurveTo(0, lowCtl, -hw, top);
-  ctx.stroke();
-  for (const side of [-1, 1]) {
+  // Slime between the jaws.
+  ctx.strokeStyle = 'rgba(200, 210, 170, 0.35)';
+  ctx.lineWidth = Math.max(1, R * 0.012);
+  for (const sx of [-0.35, 0.1, 0.42]) {
+    const xx = rx * sx;
+    const y1 = cy - ry * 0.8;
+    const y2 = cy + ry * 0.8;
     ctx.beginPath();
-    ctx.arc(side * (hw + R * 0.03), top - R * 0.02, R * 0.09, side === 1 ? -0.9 : Math.PI - 0.3, side === 1 ? 0.3 : Math.PI + 0.9);
+    ctx.moveTo(xx, y1);
+    ctx.quadraticCurveTo(xx + R * 0.05, (y1 + y2) / 2 + ry * 0.4, xx - R * 0.02, y2);
     ctx.stroke();
   }
-
-  // *ding*
-  if (p > 0.35 && p < 1.5) {
-    const q = (p - 0.35) / 1.15;
-    const sx = hw * 0.35;
-    const sy = upper(sx) + R * 0.06;
-    star(ctx, sx, sy, R * 0.32 * Math.sin(q * Math.PI), q * 2);
-    ctx.globalAlpha = Math.sin(q * Math.PI);
-    ctx.fillStyle = '#fff';
-    ctx.font = `italic 700 ${Math.round(R * 0.16)}px system-ui, sans-serif`;
-    ctx.fillText('ding!', sx + R * 0.22, sy - R * 0.2);
-    ctx.globalAlpha = 1;
-  }
-}
-
-function quadY(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, x: number): number {
-  // Symmetric quadratic: solve for t from x, then y.
-  const t = (x - x0) / (x1 - x0);
-  void cx;
-  return (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1;
-}
-
-function star(ctx: Ctx, x: number, y: number, r: number, spin: number): void {
-  if (r <= 0) return;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(spin);
-  ctx.shadowColor = '#fff';
-  ctx.shadowBlur = r;
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const rr = i % 2 === 0 ? r : r * 0.18;
-    ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function speech(ctx: Ctx, x: number, y: number, R: number, text: string, alpha: number): void {
-  const size = Math.round(Math.max(14, Math.min(22, R * 0.17)));
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.font = `600 ${size}px system-ui, sans-serif`;
-  const w = ctx.measureText(text).width + size * 1.4;
-  const h = size * 2.1;
-  const right = x + R * 1.1 + w < ctx.canvas.clientWidth - 8 || x - R * 1.1 - w < 8;
-  const bx = right ? x + R * 1.05 : x - R * 1.05 - w;
-  const by = y - R * 0.95;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-  ctx.beginPath();
-  ctx.roundRect(bx, by, w, h, h / 2);
-  ctx.fill();
-  ctx.beginPath();
-  const tx = right ? bx + h * 0.4 : bx + w - h * 0.4;
-  ctx.moveTo(tx - 6, by + h - 2);
-  ctx.lineTo(tx + 6, by + h - 2);
-  ctx.lineTo(right ? x + R * 0.8 : x - R * 0.8, y - R * 0.45);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#10202c';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, bx + size * 0.7, by + h / 2);
   ctx.restore();
 }

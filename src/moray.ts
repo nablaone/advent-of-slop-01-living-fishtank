@@ -1,12 +1,12 @@
 // Moray eels: the tank's predators. They swim in depth (z), hunt fish at fish depth,
-// and now and then one swims up to the camera, snarls, and flashes a movie-star grin.
+// and now and then one rises out of the dark to the camera, stares, and lunges at the glass.
 // No DOM here either.
 import { bodyLength, type Fish } from './sim.ts';
 
 export const MORAY_SEGMENTS = 24;
 export const FISH_DEPTH = 0.5;
 
-export type MorayPhase = 'approach' | 'snarl' | 'grin' | 'leave';
+export type MorayPhase = 'approach' | 'stare' | 'lunge' | 'leave';
 
 export interface Moray {
   id: number;
@@ -29,7 +29,7 @@ export interface Moray {
   gape: number; // 0 shut .. 1 wide open
   kills: number;
   lastMeal: string;
-  line: string;
+  stareFor: number;
   hue: number;
 }
 
@@ -44,12 +44,14 @@ export interface MorayWorld {
   living: Fish[];
   rand(): number;
   eatFish(f: Fish, m: Moray): void;
+  /** The moray starts staring at the viewer, or hits the glass. */
+  onScare(kind: 'stare' | 'lunge', m: Moray): void;
 }
 
 const NAMES = ['Big Tony', 'Razor Lou', 'Mama Gape', 'Señor Bite', 'The Landlord', 'Kevin', 'Duchess', 'Gnasher'];
 
 export function morayScale(z: number): number {
-  return 0.5 / (1.05 - Math.min(z, 0.97));
+  return 0.5 / (1.05 - Math.min(z, 1.02));
 }
 
 export function makeMorays(world: MorayWorld, n: number): Moray[] {
@@ -80,7 +82,7 @@ export function makeMorays(world: MorayWorld, n: number): Moray[] {
       gape: 0.1,
       kills: 0,
       lastMeal: '',
-      line: '',
+      stareFor: 2,
       hue: r() < 0.6 ? 70 + r() * 25 : 28 + r() * 12,
     };
     const sp = 7.5 * morayScale(m.z);
@@ -97,15 +99,16 @@ export function startCloseUp(world: MorayWorld, morays: Moray[]): boolean {
   if (morays.some((m) => m.state === 'visit')) return false;
   const pick = [...morays].sort((a, b) => b.z - a.z)[0];
   if (!pick) return false;
-  // As close as the screen allows: the face is 26 * scale px in radius.
-  const maxScale = (Math.min(world.w, world.h) * 0.3) / 26;
+  // Stares from close up: the face is 26 * scale px in radius.
+  const stareScale = (Math.min(world.w, world.h) * 0.2) / 26;
   pick.state = 'visit';
   pick.phase = 'approach';
   pick.phaseT = 0;
   pick.target = undefined;
   pick.goalX = world.w * (0.38 + world.rand() * 0.24);
   pick.goalY = world.h * (0.45 + world.rand() * 0.12);
-  pick.goalZ = Math.min(0.95, 1.05 - 0.5 / maxScale);
+  pick.goalZ = Math.min(0.95, 1.05 - 0.5 / stareScale);
+  pick.stareFor = 1.5 + world.rand() * 1.5;
   return true;
 }
 
@@ -122,28 +125,36 @@ export function stepMorays(world: MorayWorld, morays: Moray[], dt: number): void
     if (m.state === 'visit') {
       m.phaseT += dt;
       if (m.phase === 'approach') {
-        speed = 55;
+        // Slow, out of the dark.
+        speed = 40;
         turn = 2.4;
-        zRate = 0.22;
-        gapeGoal = 0.85;
+        zRate = 0.16;
+        gapeGoal = 0.35;
         const d = Math.hypot(m.goalX - m.x, m.goalY - m.y);
         speed *= Math.min(1, 0.3 + d / (60 * sc));
-        if ((m.z > m.goalZ - 0.02 && d < 30 * sc) || m.phaseT > 9) {
-          m.phase = 'snarl';
+        if ((m.z > m.goalZ - 0.02 && d < 30 * sc) || m.phaseT > 10) {
+          m.phase = 'stare';
           m.phaseT = 0;
+          world.onScare('stare', m);
         }
-      } else if (m.phase === 'snarl') {
+      } else if (m.phase === 'stare') {
+        // Still. Breathing. Watching you.
+        speed = 0;
+        gapeGoal = 0.3 + 0.15 * Math.sin(m.phaseT * 2.2);
+        if (m.phaseT > m.stareFor) {
+          m.phase = 'lunge';
+          m.phaseT = 0;
+          world.onScare('lunge', m);
+        }
+      } else if (m.phase === 'lunge') {
         speed = 0;
         gapeGoal = 1;
-        if (m.phaseT > 0.9) {
-          m.phase = 'grin';
-          m.phaseT = 0;
-          m.line = pickLine(m, world.rand);
-        }
-      } else if (m.phase === 'grin') {
-        speed = 0;
-        gapeGoal = 0;
-        if (m.phaseT > 3.4) {
+        m.gape = Math.max(m.gape, Math.min(1, m.phaseT * 8));
+        // Hit the glass: as big as the screen allows.
+        const hitZ = 1.05 - 0.5 / ((Math.min(world.w, world.h) * 0.62) / 26);
+        m.z += (Math.min(1.02, hitZ) - m.z) * Math.min(1, dt * 16);
+        zRate = 0;
+        if (m.phaseT > 1.1) {
           m.phase = 'leave';
           m.phaseT = 0;
           m.goalX = world.rand() < 0.5 ? world.w * 0.05 : world.w * 0.95;
@@ -255,16 +266,4 @@ export function threat(m: Moray, f: Fish): number {
   const range = hunting ? 140 : 70;
   const d = Math.hypot(f.x - m.x, f.y - m.y);
   return d < range ? 1 - d / range : 0;
-}
-
-function pickLine(m: Moray, rand: () => number): string {
-  const lines = [
-    'Relax. I’m mostly vegetarian.',
-    'Is this my good side?',
-    'Hi. Don’t mind the teeth.',
-    'Lovely tank you have here.',
-    'Smile! You’re on fish cam.',
-  ];
-  if (m.lastMeal) lines.push(`Ate ${m.lastMeal}. No regrets.`, `${m.lastMeal}? Never heard of them.`);
-  return lines[Math.floor(rand() * lines.length)]!;
 }
