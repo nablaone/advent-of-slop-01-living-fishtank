@@ -1,7 +1,7 @@
 // The tank's ecosystem. No DOM here: main.ts draws it, and this file runs headless too.
 // Fish school by colour, eat flakes and plants, breed, age, die and sink.
 // The dead feed the plants, the plants feed the fish. Moray eels (moray.ts) eat the fish.
-import { makeMorays, morayScale, startCloseUp, stepMorays, threat, type Moray, type MorayWorld } from './moray.ts';
+import { makeMorays, morayScale, provoke, startCloseUp, stepMorays, threat, type Moray, type MorayWorld } from './moray.ts';
 
 export interface Genes {
   hue: number; // 0..360, also decides who schools with whom
@@ -104,6 +104,17 @@ export class Tank implements MorayWorld {
     const ok = startCloseUp(this, this.morays);
     if (ok) this.nextCloseUp = 30 + this.rand() * 25;
     return ok;
+  }
+
+  private pokes: number[] = [];
+
+  /** A click on the glass: fish scatter, morays come to hunt. Keep doing it and one comes for you. */
+  poke(x: number, y: number): void {
+    this.tapGlass(x, y);
+    provoke(this, this.morays, x, y);
+    this.pokes = this.pokes.filter((t) => this.t - t < 10);
+    this.pokes.push(this.t);
+    if (this.pokes.length >= 3 && this.closeUp()) this.pokes = [];
   }
 
   eatFish(f: Fish, m: Moray): void {

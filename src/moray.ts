@@ -112,6 +112,35 @@ export function startCloseUp(world: MorayWorld, morays: Moray[]): boolean {
   return true;
 }
 
+/** Something hit the glass at (x, y): the two nearest morays come to hunt there. */
+export function provoke(world: MorayWorld, morays: Moray[], x: number, y: number): void {
+  const free = morays.filter((m) => m.state !== 'visit').sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+  for (const m of free.slice(0, 2)) {
+    let prey: Fish | undefined;
+    let best = Infinity;
+    if (world.living.length > 3) {
+      for (const f of world.living) {
+        const d = Math.hypot(f.x - x, f.y - y);
+        if (d < best) {
+          best = d;
+          prey = f;
+        }
+      }
+    }
+    if (prey) {
+      m.state = 'hunt';
+      m.target = prey;
+      m.huntT = 0;
+    } else {
+      m.state = 'cruise';
+      m.goalX = x;
+      m.goalY = y;
+      m.goalZ = FISH_DEPTH;
+      m.goalT = 6;
+    }
+  }
+}
+
 export function stepMorays(world: MorayWorld, morays: Moray[], dt: number): void {
   const night = 1 - world.daylight;
   for (const m of morays) {

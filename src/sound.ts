@@ -2,7 +2,6 @@
 // the glass. Browsers only allow sound after the viewer has clicked or tapped, so unlock() runs on the first one.
 
 let ac: AudioContext | undefined;
-let enabled = true;
 let drone: { stop: () => void } | undefined;
 
 export function unlock(): void {
@@ -14,14 +13,8 @@ export function unlock(): void {
   }
 }
 
-export function toggle(): boolean {
-  enabled = !enabled;
-  if (!enabled) stopDrone();
-  return enabled;
-}
-
 function ready(): AudioContext | undefined {
-  return enabled && ac && ac.state === 'running' ? ac : undefined;
+  return ac && ac.state === 'running' ? ac : undefined;
 }
 
 function noise(c: AudioContext, seconds: number): AudioBufferSourceNode {
@@ -135,4 +128,30 @@ export function slam(): void {
     o.start(t);
     o.stop(t + 1.15);
   }
+}
+
+/** A knuckle on the glass. */
+export function knock(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  const n = noise(c, 0.15);
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 900;
+  bp.Q.value = 1.5;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.5, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  n.connect(bp).connect(g).connect(c.destination);
+  n.start(t);
+  const o = c.createOscillator();
+  o.frequency.setValueAtTime(180, t);
+  o.frequency.exponentialRampToValueAtTime(90, t + 0.1);
+  const og = c.createGain();
+  og.gain.setValueAtTime(0.4, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+  o.connect(og).connect(c.destination);
+  o.start(t);
+  o.stop(t + 0.16);
 }

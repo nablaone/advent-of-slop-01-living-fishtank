@@ -12,18 +12,10 @@ function drawMorayLayer(lo: number, hi: number, light: number): void {
 
 const canvas = must(document.querySelector<HTMLCanvasElement>('#tank'));
 const ctx = must(canvas.getContext('2d'));
-const statsEl = must(document.querySelector<HTMLElement>('#stats'));
-const logEl = must(document.querySelector<HTMLElement>('#log'));
 const tipEl = must(document.querySelector<HTMLElement>('#tip'));
-const emptyEl = must(document.querySelector<HTMLElement>('#empty'));
-const speedBtn = must(document.querySelector<HTMLButtonElement>('#speed'));
-const pauseBtn = must(document.querySelector<HTMLButtonElement>('#pause'));
 
 let dpr = 1;
 const tank = new Tank(window.innerWidth, window.innerHeight);
-const speeds = [1, 3, 10];
-let speedIndex = 0;
-let paused = false;
 let shake = 0;
 let flash = 0; // seconds of red flash left
 let dread = 0; // 0..1, the room goes dark while a moray stares
@@ -79,8 +71,6 @@ function drawEffects(): void {
 }
 let ripples: { x: number; y: number; age: number }[] = [];
 let hover: { x: number; y: number } | undefined;
-let followed: Fish | undefined;
-let shownEvents = 0;
 
 // Static scenery, made once per size.
 let rocks: { x: number; y: number; rx: number; ry: number; shade: number }[] = [];
@@ -185,14 +175,7 @@ function draw(): void {
   ctx.fillStyle = glass;
   ctx.fillRect(0, 0, w, h);
 
-  if (followed) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-    ctx.setLineDash([3, 4]);
-    ctx.beginPath();
-    ctx.arc(followed.x, followed.y, bodyLength(followed) * 0.8 + 6, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+
 }
 
 function drawRays(light: number): void {
@@ -441,34 +424,9 @@ function drawFish(f: Fish, light: number): void {
 
 // ---------- UI ----------
 
-function updateHud(): void {
-  const living = tank.living;
-  const gen = living.reduce((m, f) => Math.max(m, f.gen), 0);
-  const phase = tank.dayPhase;
-  const hours = Math.floor(phase * 24);
-  const mins = Math.floor((phase * 24 * 60) % 60);
-  const clock = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-  const icon = tank.daylight > 0.5 ? '☀︎' : '☾';
-  statsEl.innerHTML =
-    `<span><b>${living.length}</b> fish</span>` +
-    `<span><b>${tank.births}</b> born</span>` +
-    `<span><b>${tank.deaths}</b> died</span>` +
-    `<span><b>${tank.eaten}</b> eaten by morays</span>` +
-    `<span>gen <b>${gen}</b></span>` +
-    `<span>day <b>${tank.day}</b> ${icon} ${clock}</span>`;
-
-  if (tank.events.length !== shownEvents || tank.events.length === 40) {
-    shownEvents = tank.events.length;
-    const recent = tank.events.slice(-5).reverse();
-    logEl.innerHTML = recent
-      .map((e, i) => `<li class="${e.kind}" style="opacity:${1 - i * 0.18}">${escapeHtml(e.text)}</li>`)
-      .join('');
-  }
-
-  emptyEl.hidden = living.length > 0;
-
-  const f = followed && tank.fish.includes(followed) ? followed : hover ? tank.fishAt(hover.x, hover.y) : undefined;
-  if (followed && !tank.fish.includes(followed)) followed = undefined;
+/** Hovering over a fish shows who it is. */
+function updateTip(): void {
+  const f = hover ? tank.fishAt(hover.x, hover.y) : undefined;
   if (f) {
     const days = (f.age / DAY_LENGTH).toFixed(1);
     const status = f.dead ? f.cause : f.energy < 0.3 ? 'hungry' : f.age < 40 ? 'growing up' : f.energy > 0.8 ? 'well fed' : 'content';
@@ -496,48 +454,16 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerleave', () => {
   hover = undefined;
 });
-canvas.addEventListener('click', (e) => {
-  const p = pointer(e as PointerEvent);
-  const f = tank.fishAt(p.x, p.y);
-  if (f && !f.dead) {
-    followed = followed === f ? undefined : f;
-    return;
-  }
-  followed = undefined;
-  tank.dropFood(p.x, tank.surfaceY + 2);
+// A click is a knock on the glass: the fish scatter and the morays come.
+canvas.addEventListener('pointerdown', (e) => {
+  sound.unlock();
+  const p = pointer(e);
+  tank.poke(p.x, p.y);
+  ripples.push({ x: p.x, y: p.y, age: 0 });
+  shake = Math.max(shake, 0.2);
+  sound.knock();
 });
-
-must(document.querySelector<HTMLButtonElement>('#tap')).addEventListener('click', () => {
-  const x = tank.w * (0.3 + Math.random() * 0.4);
-  const y = tank.h * (0.35 + Math.random() * 0.3);
-  tank.tapGlass(x, y);
-  ripples.push({ x, y, age: 0 });
-  shake = 0.35;
-});
-must(document.querySelector<HTMLButtonElement>('#closeup')).addEventListener('click', () => {
-  tank.closeUp();
-});
-const soundBtn = must(document.querySelector<HTMLButtonElement>('#sound'));
-soundBtn.addEventListener('click', () => {
-  soundBtn.textContent = sound.toggle() ? 'Sound on' : 'Sound off';
-});
-// Browsers allow sound only after a click or tap.
-window.addEventListener('pointerdown', () => sound.unlock());
 window.addEventListener('keydown', () => sound.unlock());
-must(document.querySelector<HTMLButtonElement>('#add')).addEventListener('click', () => {
-  tank.addFish();
-});
-must(document.querySelector<HTMLButtonElement>('#restock')).addEventListener('click', () => {
-  tank.stock();
-});
-speedBtn.addEventListener('click', () => {
-  speedIndex = (speedIndex + 1) % speeds.length;
-  speedBtn.textContent = `${speeds[speedIndex]}×`;
-});
-pauseBtn.addEventListener('click', () => {
-  paused = !paused;
-  pauseBtn.textContent = paused ? 'Play' : 'Pause';
-});
 window.addEventListener('resize', resize);
 
 // ---------- loop ----------
@@ -547,11 +473,8 @@ let hudTimer = 0;
 function frame(now: number): void {
   const real = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (!paused) {
-    const total = real * (speeds[speedIndex] ?? 1);
-    const steps = Math.ceil(total / (1 / 60));
-    for (let i = 0; i < steps; i++) tank.step(total / steps);
-  }
+  const steps = Math.ceil(real / (1 / 60));
+  for (let i = 0; i < steps; i++) tank.step(real / steps);
   shake = Math.max(0, shake - real);
   flash = Math.max(0, flash - real);
   for (const c of cracks) c.age += real;
@@ -574,7 +497,7 @@ function frame(now: number): void {
   drawEffects();
   hudTimer -= real;
   if (hudTimer <= 0) {
-    updateHud();
+    updateTip();
     hudTimer = 0.1;
   }
   requestAnimationFrame(frame);

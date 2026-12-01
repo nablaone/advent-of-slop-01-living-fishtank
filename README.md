@@ -15,15 +15,13 @@ A gang of five moray eels lives in the tank too. They swim in depth, from far be
 against the camera. They hunt fish, mostly at night, leave a cloud of blood, and the fish flee when one comes close.
 Every half minute or so, one rises out of the dark to the camera. The tank goes black around it and it stares at
 you with glowing eyes. Then it hits the glass: jaws open across the whole screen, its second jaw shoots out of its
-throat (real morays have one), the screen shakes and flashes red, and the glass cracks. Turn the sound on and click
-anywhere first; browsers only play sound after a click. Open the page with `#closeup` at the end of the address to
+throat (real morays have one), the screen shakes and flashes red, and the glass cracks. Sound starts with
+your first click; browsers allow nothing before that. Open the page with `#closeup` at the end of the address to
 start with one.
 
-- Click the water to drop food.
-- Click a fish to follow it: name, generation, age and hunger.
-- Don’t press calls a moray to the camera.
-- Sound on / off switches the drone, slam and screech, all synthesized in the browser.
-- Tap the glass to scare them, add a new fish, or run time at 3× or 10×.
+There are no buttons and no text. A click knocks on the glass: the fish scatter, and the two nearest morays come
+to hunt where you knocked. Knock three times in ten seconds and one comes for you. Hover a fish to see its name,
+age and hunger.
 
 The ecosystem is in `src/sim.ts` and `src/moray.ts` (no DOM, runs headless), the drawing in `src/main.ts` and
 `src/moray-draw.ts`, the sound in `src/sound.ts`. Plain TypeScript,
