@@ -11,11 +11,18 @@ when well fed, pass their colour, size and speed on to their young with small mu
 sink and feed the plants, the plants feed the fish. Days turn into nights, and at night the fish slow down and
 settle low.
 
+A gang of five moray eels lives in the tank too. They swim in depth, from far behind the plants to right up
+against the camera. They hunt fish, mostly at night, and the fish flee when one comes close. Every half minute or
+so, one swims up to the camera, jaws open, snarls, and then flashes a movie-star grin. Open the page with
+`#closeup` at the end of the address to start with one.
+
 - Click the water to drop food.
 - Click a fish to follow it: name, generation, age and hunger.
+- Close-up calls a moray to the camera.
 - Tap the glass to scare them, add a new fish, or run time at 3× or 10×.
 
-The ecosystem is in `src/sim.ts` (no DOM, runs headless), the drawing and controls in `src/main.ts`. Plain
+The ecosystem is in `src/sim.ts` and `src/moray.ts` (no DOM, runs headless), the drawing in `src/main.ts` and
+`src/moray-draw.ts`. Plain
 TypeScript and Canvas 2D, no other packages.
 
 ```sh

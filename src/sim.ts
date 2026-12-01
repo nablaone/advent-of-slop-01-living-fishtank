@@ -1,6 +1,7 @@
 // The tank's ecosystem. No DOM here: main.ts draws it, and this file runs headless too.
 // Fish school by colour, eat flakes and plants, breed, age, die and sink.
-// The dead feed the plants, the plants feed the fish.
+// The dead feed the plants, the plants feed the fish. Moray eels (moray.ts) eat the fish.
+import { makeMorays, startCloseUp, stepMorays, threat, type Moray, type MorayWorld } from './moray.ts';
 
 export interface Genes {
   hue: number; // 0..360, also decides who schools with whom
@@ -68,7 +69,7 @@ export const DAY_LENGTH = 180; // seconds of sim time for a full day and night
 const ADULT_AGE = 40;
 const MAX_FISH = 48;
 
-export class Tank {
+export class Tank implements MorayWorld {
   w = 0;
   h = 0;
   t = DAY_LENGTH * 0.3; // start in the morning
@@ -81,13 +82,31 @@ export class Tank {
   deaths = 0;
   events: TankEvent[] = [];
   bubblerX = 0;
+  morays: Moray[] = [];
+  eaten = 0;
+  nextCloseUp = 25;
+  private rescueT = 40;
   private nextId = 1;
-  private rand: () => number;
+  rand: () => number;
 
   constructor(w: number, h: number, rand: () => number = Math.random) {
     this.rand = rand;
     this.resize(w, h);
     this.stock();
+    this.morays = makeMorays(this, 5);
+  }
+
+  /** Send a moray to the camera now. False if one is already there. */
+  closeUp(): boolean {
+    const ok = startCloseUp(this, this.morays);
+    if (ok) this.nextCloseUp = 30 + this.rand() * 25;
+    return ok;
+  }
+
+  eatFish(f: Fish, m: Moray): void {
+    this.kill(f, `was eaten by ${m.name}`);
+    f.deadFor = 30; // nothing left to sink
+    this.eaten++;
   }
 
   get surfaceY(): number {
@@ -221,6 +240,24 @@ export class Tank {
     this.stepFlakes(dt);
     this.stepPlants(dt);
     this.stepBubbles(dt);
+    stepMorays(this, this.morays, dt);
+    // A nearly empty tank gets a new pair from the shop now and then.
+    if (this.living.length < 4) {
+      this.rescueT -= dt;
+      if (this.rescueT <= 0) {
+        this.rescueT = 40;
+        const a = this.addFish();
+        const b = this.addFish();
+        b.female = !a.female;
+        b.genes = { ...a.genes, hue: (a.genes.hue + 15) % 360 };
+      }
+    } else {
+      this.rescueT = 40;
+    }
+    this.nextCloseUp -= dt;
+    if (this.nextCloseUp <= 0) {
+      if (!this.closeUp()) this.nextCloseUp = 5;
+    }
   }
 
   private spawn(genes: Genes, x: number, y: number, gen: number): Fish {
@@ -287,9 +324,20 @@ export class Tank {
       f.energy -= dt * (1 / 280 + (speed / f.genes.speed) * (1 / 700));
 
       const fleeing = f.fleeUntil > this.t;
-      const maxSpeed = f.genes.speed * (fleeing ? 2.4 : 1) * (1 - night * 0.5) * (f.age < ADULT_AGE ? 0.8 : 1);
+      let fear = 0;
       let ax = 0;
       let ay = 0;
+      for (const m of this.morays) {
+        const k = threat(m, f);
+        if (k <= 0) continue;
+        fear = Math.max(fear, k);
+        const dx = f.x - m.x;
+        const dy = f.y - m.y;
+        const d = Math.hypot(dx, dy) || 1;
+        ax += (dx / d) * 500 * k;
+        ay += (dy / d) * 500 * k;
+      }
+      const maxSpeed = f.genes.speed * (fleeing ? 2.4 : 1 + fear * 0.9) * (1 - night * 0.5) * (f.age < ADULT_AGE ? 0.8 : 1);
 
       // Schooling: stronger with fish of a similar colour.
       let sepX = 0;
@@ -426,7 +474,7 @@ export class Tank {
     // Then a mate.
     if (this.readyToBreed(f, crowd)) {
       let best: Fish | undefined;
-      let bestD = 260;
+      let bestD = living.length < 12 ? Infinity : 260;
       for (const o of living) {
         if (o.female === f.female || !this.readyToBreed(o, crowd)) continue;
         if (living.length > 8 && hueDistance(o.genes.hue, f.genes.hue) > 70) continue;

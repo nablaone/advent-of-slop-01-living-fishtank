@@ -1,6 +1,13 @@
 // Draws the tank and wires up the controls. The ecosystem itself is in sim.ts.
 import './style.css';
-import { Tank, bodyLength, DAY_LENGTH, type Fish, type Plant } from './sim';
+import { Tank, bodyLength, DAY_LENGTH, type Fish, type Plant } from './sim.ts';
+import { drawMoray } from './moray-draw.ts';
+
+/** Morays between depths lo and hi, far ones first. */
+function drawMorayLayer(lo: number, hi: number, light: number): void {
+  const layer = tank.morays.filter((m) => m.z >= lo && m.z < hi).sort((a, b) => a.z - b.z);
+  for (const m of layer) drawMoray(ctx, m, light, tank.t);
+}
 
 const canvas = must(document.querySelector<HTMLCanvasElement>('#tank'));
 const ctx = must(canvas.getContext('2d'));
@@ -78,6 +85,7 @@ function draw(): void {
 
   drawRays(light);
   drawSand(light);
+  drawMorayLayer(-1, 0.35, light);
   for (const p of tank.plants) drawPlant(p, light);
   for (const r of rocks) drawRock(r.x, r.y, r.rx, r.ry, r.shade, light);
   drawBubbler(light);
@@ -87,6 +95,7 @@ function draw(): void {
   }
   for (const f of tank.fish) if (f.dead) drawFish(f, light);
   for (const f of tank.fish) if (!f.dead) drawFish(f, light);
+  drawMorayLayer(0.35, 0.75, light);
   drawBubbles();
   drawSurface(light);
   drawRipples();
@@ -96,6 +105,8 @@ function draw(): void {
     ctx.fillStyle = `rgba(5, 10, 40, ${(1 - light) * 0.22})`;
     ctx.fillRect(-20, -20, w + 40, h + 40);
   }
+  // Close to the camera: in front of everything.
+  drawMorayLayer(0.75, 2, light);
   const glass = ctx.createLinearGradient(0, 0, w, 0);
   glass.addColorStop(0, 'rgba(255,255,255,0.08)');
   glass.addColorStop(0.03, 'rgba(255,255,255,0)');
@@ -372,6 +383,7 @@ function updateHud(): void {
     `<span><b>${living.length}</b> fish</span>` +
     `<span><b>${tank.births}</b> born</span>` +
     `<span><b>${tank.deaths}</b> died</span>` +
+    `<span><b>${tank.eaten}</b> eaten by morays</span>` +
     `<span>gen <b>${gen}</b></span>` +
     `<span>day <b>${tank.day}</b> ${icon} ${clock}</span>`;
 
@@ -432,6 +444,9 @@ must(document.querySelector<HTMLButtonElement>('#tap')).addEventListener('click'
   ripples.push({ x, y, age: 0 });
   shake = 0.35;
 });
+must(document.querySelector<HTMLButtonElement>('#closeup')).addEventListener('click', () => {
+  tank.closeUp();
+});
 must(document.querySelector<HTMLButtonElement>('#add')).addEventListener('click', () => {
   tank.addFish();
 });
@@ -472,7 +487,11 @@ function frame(now: number): void {
 }
 
 resize();
+// A link ending in #closeup starts with a moray at the camera.
+if (location.hash === '#closeup') tank.closeUp();
 requestAnimationFrame(frame);
+// For poking at the tank from the console during development.
+if (import.meta.env.DEV) Object.assign(window, { tank });
 
 // ---------- helpers ----------
 
